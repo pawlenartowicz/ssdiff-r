@@ -88,7 +88,10 @@
 }
 
 # One integer in [0, n): floor(u * n). 0-based, as in Python.
-.rng_integers <- function(r, n) floor(.rng_uniform(r, 1) * n)
+.rng_integers <- function(r, n) {
+  if (!isTRUE(n >= 1)) stop("n must be >= 1, got ", format(n), call. = FALSE)
+  floor(.rng_uniform(r, 1) * n)
+}
 
 # A permutation of 1..n: the stable order of n uniforms (numpy's stable argsort, plus 1).
 .rng_permutation <- function(r, n) order(.rng_uniform(r, n), method = "radix")
@@ -96,6 +99,9 @@
 # size weighted draws with replacement, 0-based indices into w.
 # findInterval(x, c) equals numpy's searchsorted(c, x, side = "right").
 .rng_choice <- function(r, w, size) {
+  if (!length(w) || !isTRUE(all(w >= 0)) || !isTRUE(sum(w) > 0)) {
+    stop("weights must be a non-empty vector, all >= 0, with positive sum", call. = FALSE)
+  }
   c <- cumsum(w)
   u <- .rng_uniform(r, size)
   pmin(findInterval(u * c[length(c)], c), length(w) - 1L)

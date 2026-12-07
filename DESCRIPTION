@@ -1,6 +1,6 @@
 Package: ssdiff
 Title: Supervised Semantic Differential
-Version: 0.1.0
+Version: 0.2.0
 Authors@R: c(
     person("Paweł", "Lenartowicz", email = "pawellenartowicz@europe.com",
            role = c("aut", "cre")),
@@ -33,8 +33,8 @@ Imports:
     utf8,
     utils
 Suggests:
-    plskit (>= 0.7.1),
-    fastglmm (>= 0.6.2),
+    plskit (>= 0.11.0),
+    fastglmm (>= 0.9.4),
     testthat (>= 3.0.0)
 Additional_repositories: https://pawlenartowicz.r-universe.dev
 Config/testthat/edition: 3

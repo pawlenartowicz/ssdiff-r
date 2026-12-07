@@ -11,18 +11,21 @@ test_that("the pack's neighbor_filter hides words, matched at their start as Pyt
 }))
 
 test_that("the English packs' neighbor_filter hides the words Python's re.match hides", {
-  # The filter of en-glove2024-dolma-1 and -wikigiga-1 (wordpack-compiler
+  # The filter of en-glove2024-dolma-2 and -wikigiga-2 (wordpack-compiler
   # languages/en); the flags are Python's. On every key of both packs R and
-  # Python agree (2026-10-27).
+  # Python agree (2026-11-06).
   emb <- list(neighbor_filter = paste0(
     ".*\\d|^[A-Z\u00c0\u00c1\u00c2\u00c3\u00c4\u00c5\u00c6\u00c7\u00c8\u00c9\u00ca\u00cb\u00cc\u00cd\u00ce",
     "\u00cf\u00d0\u00d1\u00d2\u00d3\u00d4\u00d5\u00d6\u00d8\u00d9\u00da\u00db\u00dc\u00dd\u00de\u0104\u0106",
-    "\u0118\u0141\u0143\u00d3\u015a\u0179\u017b\u0108\u011c\u0124\u0134\u015c\u016c\u0160\u017d\u0110]"))
+    "\u0118\u0141\u0143\u00d3\u015a\u0179\u017b\u0108\u011c\u0124\u0134\u015c\u016c\u0160\u017d\u0110]",
+    "|.*[^a-z\u00df-\u00f6\u00f8-\u00ff\u0100-\u024f\u1e00-\u1eff'-]"))
   words <- c("dog", "Dog", "\u00e9lan", "\u00c9lan", "\u0141\u00f3d\u017a", "\u0142\u00f3d\u017a", "abc1", "x\u0663",
-             "x\uff13", "x\u00b2", "\u03a9mega", "\u01c5x", "b2b", "\u00df", "\u015ci", "\u015di")
+             "x\uff13", "x\u00b2", "\u03a9mega", "\u01c5x", "b2b", "\u00df", "\u015ci", "\u015di",
+             "[", "u.s.", "phone_number", "'s", "e-mail", "o'brien", "i\u0307stanbul", "x\u203fy",
+             "th\u0435", "nguy\u1ec5n", "\u00ff\u0100\u024f\u1e00\u1eff")
   expect_identical(.skip_neighbor(emb, words),
-                   c(FALSE, TRUE, FALSE, TRUE, TRUE, FALSE, TRUE, TRUE, TRUE, FALSE, FALSE, FALSE, TRUE, FALSE, TRUE,
-                     FALSE))
+                   c(FALSE, TRUE, FALSE, TRUE, TRUE, FALSE, TRUE, TRUE, TRUE, TRUE, TRUE, FALSE, TRUE, FALSE, TRUE,
+                     FALSE, TRUE, TRUE, TRUE, FALSE, FALSE, FALSE, TRUE, TRUE, TRUE, FALSE, FALSE))
 })
 
 test_that(".filtered_neighbors() leaves out filtered words and sorts by cosine", with_empty_cache({

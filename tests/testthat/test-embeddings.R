@@ -24,12 +24,12 @@ test_that("a tag loads its pack file from the cache with no request", with_empty
                         .fetch_get = function(url, dest) stop("requested ", url))
   dir <- Sys.getenv("WORDPACK_CACHE")
   dir.create(dir)
-  for (f in c("en-glove2024-dolma-1.wordpack", "en-glove2024-wikigiga-1.wordpack")) file.create(file.path(dir, f))
+  for (f in c("en-glove2024-dolma-2.wordpack", "en-glove2024-wikigiga-2.wordpack")) file.create(file.path(dir, f))
   expect_message(got <- load_wordpack(), "No embedding named: loading the default English wordpack", fixed = TRUE)
-  expect_equal(got, file.path(dir, "en-glove2024-dolma-1.wordpack"))
+  expect_equal(got, file.path(dir, "en-glove2024-dolma-2.wordpack"))
   expect_message(got <- load_wordpack("en-wiki"), "use load_wordpack(\"en\").", fixed = TRUE)
-  expect_equal(got, file.path(dir, "en-glove2024-wikigiga-1.wordpack"))
-  expect_equal(suppressMessages(load_wordpack("en-dolma")), file.path(dir, "en-glove2024-dolma-1.wordpack"))
+  expect_equal(got, file.path(dir, "en-glove2024-wikigiga-2.wordpack"))
+  expect_equal(suppressMessages(load_wordpack("en-dolma")), file.path(dir, "en-glove2024-dolma-2.wordpack"))
 }))
 
 test_that("a full name loads from the cache, downloading it when missing", with_empty_cache({

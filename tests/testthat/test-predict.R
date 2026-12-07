@@ -13,6 +13,14 @@ test_that("predict() on the training texts equals y_hat: fit_pls()", with_empty_
   expect_equal(predict(p, golden_texts()$text), p$y_hat, tolerance = 1e-10)
 }))
 
+test_that("predict() uses the SIF counts the result keeps, and counts again for a result without them", with_empty_cache({
+  r <- pca_ols_fit()
+  expect_identical(r$texts[[1]]$sif_counts, .sif_counts(r$texts[[1]]$docs))
+  old <- r
+  old$texts[[1]]$sif_counts <- NULL
+  expect_identical(predict(old, golden_texts()$text[1:5]), predict(r, golden_texts()$text[1:5]))
+}))
+
 test_that("predict() takes the fit's text form and gives NA without a vector", with_empty_cache({
   t <- results_text()
   r <- pca_ols_fit()

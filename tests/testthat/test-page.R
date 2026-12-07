@@ -109,6 +109,19 @@ test_that("page_data() has the shape of Python's pages: pls and multipls", with_
   }
 }))
 
+test_that("a page clusters each side of each unit once", with_empty_cache({
+  res <- pca_ols_fit()
+  n <- 0L
+  real <- .cluster_top_neighbors
+  local_mocked_bindings(.cluster_top_neighbors = function(...) {
+    n <<- n + 1L
+    real(...)
+  })
+  page <- page_data(res)
+  expect_identical(n, 2L * length(page$units))
+  expect_null(.cluster_memo$tab)  # only while page_data() runs
+}))
+
 test_that("a token-list text has no snippet tables and its docs' text is the tokens", with_empty_cache({
   r <- two_text_fit()
   d <- page_data(r, snippets_per_side = 5, snippets_per_cluster = 2)
@@ -162,6 +175,23 @@ test_that("one-element arrays stay arrays", with_empty_cache({
   expect_identical(json_type(row[[match("signs", cols)]]), "array")
   expect_length(row[[match("signs", cols)]], 1L)
   expect_identical(json_type(p$tables$stats$rows[[1]]), "array")
+}))
+
+test_that("the pls_info of fit_pls and fit_regression gradients has null order and signs", with_empty_cache({
+  skip_if_not_installed("plskit")
+  t <- regression_text()
+  fits <- list(fit_pls(t$s, "y", data = t$data, k = 2, ssd_gradients = 2, test = FALSE),
+               fit_regression(t$s, "y", data = t$data, fixed_k = 6, ssd_gradients = 2))
+  for (r in fits) {
+    p <- parsed_page(r, snippets_per_side = 1, snippets_per_cluster = 1, doc_texts = 0)
+    expect_length(p$units, 3L)
+    cols <- unlist(p$tables$pls_info$columns)
+    row <- p$tables$pls_info$rows[[1]]
+    expect_length(row, length(cols))
+    expect_identical(row[[match("rotate", cols)]], "docs")
+    expect_null(row[[match("order", cols)]])
+    expect_null(row[[match("signs", cols)]])
+  }
 }))
 
 test_that("page_json() writes each fixture back to the same value", {

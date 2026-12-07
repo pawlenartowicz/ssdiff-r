@@ -100,6 +100,13 @@ test_that("the seed must be a whole number in [0, 2^53)", {
   expect_silent(.rng(2137L))
 })
 
+test_that("integers and choice refuse inputs Python refuses", {
+  for (n in list(0, -1, NA)) expect_error(.rng_integers(.rng(1), n), "n must be >= 1", label = deparse(n))
+  for (w in list(numeric(0), c(0, 0), c(1, -1), c(1, NA))) {
+    expect_error(.rng_choice(.rng(1), w, 2), "weights must be a non-empty vector", label = deparse(w))
+  }
+})
+
 test_that("choice never returns an index whose weight is 0", {
   idx <- .rng_choice(.rng(3), c(0, 2, 0, 1, 0), 5000)
   expect_setequal(unique(idx), c(1, 3))

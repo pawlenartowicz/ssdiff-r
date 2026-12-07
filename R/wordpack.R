@@ -10,16 +10,20 @@
 
 .wp_format_version <- 1L
 
-# Keys answered from an environment built when a pack opens. Rows are in
+# Keys answered from a hash table built when a pack opens. Rows are in
 # frequency order, so these are the most frequent keys.
 .wp_top_keys <- 50000L
 
-# The chunk cache is emptied when it reaches this size, which bounds its memory.
-.wp_chunk_cache_max <- 250000L
+# The caches of chunks, searched keys and prefixes are each emptied when they
+# reach this size. They are hash tables (utils::hashtab), not environments: an
+# environment's names become R symbols, which R never frees.
+.wp_cache_max <- 250000L
 
-# R's limit on the bytes of an environment name: a longer chunk, key or prefix
-# is computed and not cached.
-.wp_name_max <- 10000L
+# Sets `key` in the cache `h`, emptying `h` first when it is full.
+.wp_cache_set <- function(h, key, value) {
+  if (utils::numhash(h) >= .wp_cache_max) utils::clrhash(h)
+  utils::sethash(h, key, value)
+}
 
 .wp_itemsize <- c(F32 = 4L, I32 = 4L, I8 = 1L, U8 = 1L)
 .wp_required <- c("abtt", "norms", "vocab_order", "matrix", "vocab", "stopwords", "masked", "chars", "selftest")
@@ -117,7 +121,7 @@ wordpack_open <- function(path) {
   pack$selftest_data <- jsonlite::parse_json(utf8(bytes("selftest")))
   # Chunk text -> list(keys, rows, starts, ends), offsets 0-based within the chunk.
   # A chunk's tokens depend on nothing but its text and the pack, and most chunks repeat.
-  pack$chunks <- new.env(hash = TRUE, parent = emptyenv())
+  pack$chunks <- utils::hashtab()
   by_len <- split(pack$masked, nchar(pack$masked))
   pack$by_len <- lapply(by_len, function(w) lapply(w, utf8ToInt))
   pack$clitics <- lapply(meta$clitics, utf8ToInt)
@@ -212,16 +216,17 @@ print.wordpack <- function(x, ...) {
   v$order <- order
   v$n <- n
   top <- min(n, .wp_top_keys)
-  v$rows <- new.env(hash = TRUE, parent = emptyenv(), size = 2L * top)
+  v$rows <- utils::hashtab(size = max(top, 1L))  # size 0 warns
   if (top > 0L) {
     s <- rawToChar(blob[seq_len(nl[top] - 1L)])
     Encoding(s) <- "UTF-8"
     if (!validUTF8(s)) .wp_error("vocab is not valid UTF-8")
     keys <- strsplit(s, "\n", fixed = TRUE)[[1]]
-    keep <- nzchar(keys)
-    list2env(stats::setNames(as.list(seq_along(keys)[keep] - 1L), keys[keep]), envir = v$rows)
+    for (i in which(nzchar(keys))) utils::sethash(v$rows, keys[i], i - 1L)
   }
-  v$prefixes <- new.env(hash = TRUE, parent = emptyenv())
+  # Keys past the top ones, as searched (-1 when absent), and searched prefixes.
+  v$found <- utils::hashtab()
+  v$prefixes <- utils::hashtab()
   v
 }
 
@@ -263,26 +268,26 @@ print.wordpack <- function(x, ...) {
 
 .wp_row <- function(v, key) {
   if (!nzchar(key)) return(-1L)
-  cached <- nchar(key, "bytes") <= .wp_name_max
-  row <- if (cached) v$rows[[key]]
+  row <- utils::gethash(v$rows, key)
+  if (is.null(row)) row <- utils::gethash(v$found, key)
   if (is.null(row)) {
     i <- .wp_search(v, key)
     row <- if (i < v$n && .wp_key(v, v$order[i + 1L]) == key) v$order[i + 1L] else -1L
-    if (cached) assign(key, row, envir = v$rows)
+    .wp_cache_set(v$found, key, row)
   }
   row
 }
 
 .wp_has_prefix <- function(v, prefix) {
-  cached <- nchar(prefix, "bytes") <= .wp_name_max
   # A key is its own prefix, so a known key needs no search.
-  row <- if (cached) v$rows[[prefix]]
-  if (!is.null(row) && row >= 0L) return(TRUE)
-  hit <- if (cached) v$prefixes[[prefix]]
+  row <- utils::gethash(v$rows, prefix)
+  if (is.null(row)) row <- utils::gethash(v$found, prefix, -1L)
+  if (row >= 0L) return(TRUE)
+  hit <- utils::gethash(v$prefixes, prefix)
   if (is.null(hit)) {
     i <- .wp_search(v, prefix)
     hit <- i < v$n && startsWith(.wp_key(v, v$order[i + 1L]), prefix)
-    if (cached) assign(prefix, hit, envir = v$prefixes)
+    .wp_cache_set(v$prefixes, prefix, hit)
   }
   hit
 }
@@ -496,19 +501,10 @@ wordpack_tokenize <- function(pack, texts) {
 # Tokens of each distinct chunk, from the pack's cache or by walking the chunk.
 .wp_chunk_results <- function(pack, distinct) {
   cache <- pack$chunks
-  short <- nchar(distinct, "bytes") <= .wp_name_max
-  got <- vector("list", length(distinct))
-  if (any(short)) got[short] <- mget(distinct[short], envir = cache, ifnotfound = list(NULL))
-  todo <- which(vapply(got, is.null, TRUE))
-  if (length(todo)) {
-    new <- lapply(distinct[todo], function(c) .wp_chunk_tokens(pack, c))
-    got[todo] <- new
-    todo <- todo[short[todo]]
-    if (length(cache) + length(todo) > .wp_chunk_cache_max) {
-      rm(list = ls(cache, all.names = TRUE, sorted = FALSE), envir = cache)
-    }
-    keep <- todo[seq_len(min(length(todo), .wp_chunk_cache_max))]
-    list2env(stats::setNames(got[keep], distinct[keep]), envir = cache)
+  got <- lapply(distinct, function(k) utils::gethash(cache, k))
+  for (i in which(vapply(got, is.null, TRUE))) {
+    got[[i]] <- .wp_chunk_tokens(pack, distinct[i])
+    .wp_cache_set(cache, distinct[i], got[[i]])
   }
   unname(got)
 }

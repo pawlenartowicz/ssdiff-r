@@ -3,11 +3,11 @@
 # without the view machinery. Change them together.
 
 # One entry of a result's `texts` (04, "Every result has texts"): the text's
-# tokens, settings and pack, and the vectors `x` of the rows `keep` the fit used.
+# tokens, settings, SIF counts and pack, and the vectors `x` of the rows `keep` the fit used.
 .result_text <- function(s, keep, x, n_no_vector, name = NULL) {
   list(name = name, docs = s$docs, pre_docs = s$pre_docs, tokenizer = s$tokenizer, pack = s$pack,
        lexicon = s$lexicon, window = s$window, sif_a = s$sif_a, use_full_doc = s$use_full_doc,
-       x = x, keep = keep, n_no_vector = n_no_vector)
+       sif_counts = s$sif_counts, x = x, keep = keep, n_no_vector = n_no_vector)
 }
 
 # ---------------------------------------------------------------------------
@@ -287,11 +287,22 @@ words <- function(result, side = "both", n = 20, unit = NULL) {
        random_state = random_state)
 }
 
+# While page_data() runs, `tab` holds the clusterings made so far: a page reads
+# the clusters, cluster words and cluster snippets of each unit and side.
+.cluster_memo <- new.env(parent = emptyenv())
+
 # .cluster_top_neighbors() of one side with the accessors' arguments.
 .side_clusters <- function(emb, gradient, side, a) {
-  .cluster_top_neighbors(emb, gradient, topn = a$topn, k = a$k, k_min = a$k_min, k_max = a$k_max,
-                         restrict_vocab = .RAM_TOP_N, random_state = a$random_state,
-                         min_cluster_size = a$min_cluster_size, side = side)
+  memo <- .cluster_memo$tab
+  key <- list(emb$pack$path, gradient, side, a)
+  out <- if (!is.null(memo)) utils::gethash(memo, key)
+  if (is.null(out)) {
+    out <- .cluster_top_neighbors(emb, gradient, topn = a$topn, k = a$k, k_min = a$k_min, k_max = a$k_max,
+                                  restrict_vocab = .RAM_TOP_N, random_state = a$random_state,
+                                  min_cluster_size = a$min_cluster_size, side = side)
+    if (!is.null(memo)) utils::sethash(memo, key, out)
+  }
+  out
 }
 
 .clusters_table <- function(cl, side, contrast) {

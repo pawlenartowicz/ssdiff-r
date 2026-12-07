@@ -14,6 +14,7 @@ fit_regression(
   k_max = 120,
   k_step = 2,
   ssd_gradients = 1,
+  gradients = "profiles",
   verbose = FALSE,
   sweep_args = NULL
 )
@@ -37,12 +38,21 @@ outcome drop out.}
 \item{k_min, k_max, k_step}{The K values the sweep tries.}
 
 \item{ssd_gradients}{The number of gradients, from 1 to K. With \code{N > 1}
-(one text, one plain \code{ssd()} term), the K components are split into \code{N}
-consecutive blocks; each block's part of \code{beta} is one gradient, and the
-\code{N} gradients are varimax-rotated towards the pack's most frequent words
-as in \code{\link[=fit_pls]{fit_pls()}}. They are the units \code{"dim-1"}, ..., with \code{beta},
-\code{gradient} and \code{stats} (\code{cov_share}, \code{score_corr}), and \code{pls_info} holds
-the rotation's diagnostics. The standard fit does not change. Needs plskit.}
+(one text, one plain \code{ssd()} term), the K components are cut into \code{N}
+consecutive blocks with about equal shares of the squared coefficients,
+and, with \code{gradients = "profiles"}, the \code{N} parts of \code{beta} are rotated
+on the document scores as in \code{\link[=fit_pls]{fit_pls()}}, ordered by size in standardized
+space, largest first, and \code{pls_info} holds the rotation's diagnostics.
+They are the units \code{"dim-1"}, ..., with \code{beta}, \code{gradient} and \code{stats}
+(\code{cov_share}, \code{score_corr}); they sum to \code{beta}, in its units. The
+standard fit does not change. Needs plskit.}
+
+\item{gradients}{How the \code{N} parts are made, with \code{ssd_gradients > 1}:
+\code{"profiles"} (\code{\link[plskit:profiles]{plskit::profiles()}}) rotates them by varimax on the
+document scores and orders them by size, largest first; \code{"factors"}
+(\code{\link[plskit:factors]{plskit::factors()}}) keeps the plain split into consecutive blocks
+along the K components, unrotated, in block order, with
+\code{fit_info$rotate} and \code{pls_info$rotate} \code{NA}. Both sum to \code{beta}.}
 
 \item{verbose}{\code{TRUE} shows the sweep's progress.}
 
@@ -84,8 +94,9 @@ the whole model against \code{outcome ~ 1};}
 with \code{beta}, \code{gradient} and \code{stats} (\code{cov_share}, \code{score_corr}); else
 \code{NULL};}
 \item{\code{pls_info}}{with \code{ssd_gradients > 1}, the rotation's diagnostics
-(\code{ssd_gradients}, \code{rotate}, \code{order}, \code{signs}, \code{kaiser_normalized},
-\code{sweeps}, \code{V_converged}, \code{random_state}); else \code{NULL};}
+(\code{ssd_gradients}, \code{rotate}, \code{kaiser_normalized}, \code{sweeps},
+\code{V_converged}, \code{random_state}; \code{order} and \code{signs} hold \code{NULL}); else
+\code{NULL};}
 \item{\code{texts}}{one entry per text: its tokens, settings, the vectors and
 rows used, \code{k}, \code{pca_components} and \code{sweep};}
 \item{\code{obs_names}}{the names of the rows used: the row names of \code{data},

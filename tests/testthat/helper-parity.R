@@ -79,6 +79,8 @@ run_parity_case <- function(case, python = FALSE) {
   data <- parity_data()
   args <- unlist(case$args)
   call <- sub("^ssdiff\\.", "", case$call)
+  # JSON arrays read as lists; outcome_groups takes character vectors.
+  if (!is.null(case$kwargs$outcome_groups)) case$kwargs$outcome_groups <- lapply(case$kwargs$outcome_groups, unlist)
   res <- if (length(texts) > 1L) {
     do.call(fit_regression, c(list(texts, stats::as.formula(args[[1L]]), data = data), case$kwargs))
   } else if (call == "fit_regression") {

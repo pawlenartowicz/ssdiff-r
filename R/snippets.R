@@ -11,7 +11,7 @@
   pre <- t$pre_docs
   tokens <- unlist(docs, use.names = FALSE)
   wv <- .word_vectors(emb, tokens)
-  w <- .sif_weights(tokens, t$sif_a, .sif_counts(docs))
+  w <- .sif_weights(tokens, t$sif_a, t$sif_counts %||% .sif_counts(docs))  # a result saved without counts
   sents <- lapply(pre, `[[`, "sents_surface")
   n_sents <- lengths(sents)
   list(tokens = tokens, doc = rep.int(seq_along(docs), lengths(docs)), pos = sequence(lengths(docs)),

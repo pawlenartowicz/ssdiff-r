@@ -14,19 +14,15 @@ test_that(".standardize() uses the population SD and scales constant columns by 
   expect_equal(z$x[, 2], rep(0, 4))
 })
 
-test_that(".pca_fit_transform() reconstructs the centred data; the component signs do not matter", {
-  x <- km_points()
-  full <- .pca_fit_transform(x, 3)
-  expect_equal(full$z %*% full$components, sweep(x, 2, colMeans(x)))
-  expect_equal(tcrossprod(full$components), diag(3))
-  expect_equal(sum(full$evr), 1)
-  # The projection onto the first two components equals the eigen-decomposition's,
-  # whatever sign either method gives a component.
-  two <- .pca_fit_transform(x, 2)
-  e <- eigen(stats::cov(x), symmetric = TRUE)
-  v <- e$vectors[, 1:2]
-  expect_equal(crossprod(two$components), tcrossprod(v))
-  expect_equal(two$evr, e$values[1:2] / sum(e$values))
+test_that(".pca_basis() matches the SVD, with each axis's largest loading positive", {
+  set.seed(7)
+  xc <- .standardize(matrix(rnorm(240), 60) %*% matrix(rnorm(48), 4) + matrix(rnorm(720), 60))$x
+  pc <- .pca_basis(xc)
+  s <- svd(xc, nu = 0L)
+  expect_equal(pc$d2, s$d^2, tolerance = 1e-10)
+  # Same axes as the SVD up to sign.
+  expect_equal(abs(crossprod(pc$v, s$v)), diag(12), tolerance = 1e-8)
+  expect_true(all(pc$v[cbind(apply(abs(pc$v), 2L, which.max), 1:12)] > 0))
 })
 
 test_that(".l2_normalize_rows() and .unit_vector() give unit length and leave zeros at zero", {

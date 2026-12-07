@@ -11,7 +11,7 @@ fit_multipls(
   ssd_gradients = NULL,
   rotate = NULL,
   outcome_groups = NULL,
-  n_splits = 50,
+  n_splits = NULL,
   n_perm = 1000,
   random_state = 2137,
   verbose = FALSE
@@ -36,13 +36,13 @@ character vectors of outcome names. Each group becomes one rotation
 target row, the mean of its outcomes' loadings; outcomes in no group keep
 their own row. \code{ssd_gradients} must not exceed the number of rows.}
 
-\item{n_splits}{Random splits of the test.}
+\item{n_splits}{Random splits of the test; \code{NULL} uses plskit's default.}
 
 \item{n_perm}{Permutations of the test; unused when \code{split_nb} runs.}
 
 \item{random_state}{Seed of the test, a whole number from 0 to 2^53 - 1.}
 
-\item{verbose}{\code{TRUE} shows plskit's progress.}
+\item{verbose}{\code{TRUE} shows the steps.}
 }
 \value{
 An object of class \code{c("ssd_multipls", "ssd_result")}, a list

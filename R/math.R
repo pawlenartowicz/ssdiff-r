@@ -18,18 +18,18 @@
   list(x = sweep(xc, 2L, scale, "/"), mean = mean, scale = scale)
 }
 
-# PCA by SVD of the centred matrix: `z` (scores, n x n_components),
-# `components` (n_components x D) and `evr` (explained variance ratio).
-# A component's sign may differ from numpy's.
-.pca_fit_transform <- function(x, n_components) {
-  x <- as.matrix(x)
-  xc <- sweep(x, 2L, colMeans(x))
-  s <- svd(xc, nu = 0L, nv = n_components)
-  v <- s$v[, seq_len(n_components), drop = FALSE]
-  var <- s$d^2 / (nrow(x) - 1)
-  total <- sum(var)
-  evr <- if (total > 0) var[seq_len(n_components)] / total else numeric(n_components)
-  list(z = xc %*% v, components = t(v), evr = evr)
+# Principal axes of column-centred `xc` from the eigendecomposition of xc'xc:
+# xc = U diag(d) V' gives xc'xc = V diag(d^2) V', so the eigenvalues `d2` are the
+# squared singular values of `xc` and the eigenvectors (columns of `v`) its right
+# singular vectors. The D x D Gram matrix is far cheaper to decompose than the
+# tall n x D `xc`. Each axis is signed so its largest-magnitude loading is
+# positive (scikit-learn's svd_flip rule for PCA). Mirrors
+# ssdiff.utils.math.pca_basis in Python — change together.
+.pca_basis <- function(xc) {
+  e <- eigen(crossprod(xc), symmetric = TRUE)
+  v <- e$vectors
+  top <- v[cbind(apply(abs(v), 2L, which.max), seq_len(ncol(v)))]
+  list(d2 = e$values, v = sweep(v, 2L, sign(top), "*"))
 }
 
 # Rows scaled to unit length; a row with norm below 1e-12 is divided by 1e-12.

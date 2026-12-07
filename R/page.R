@@ -69,6 +69,8 @@ page_data <- function(result, title = NULL, dataset = NULL, snippets_per_side = 
   .check_n(snippets_per_cluster, "snippets_per_cluster", null_ok = FALSE)
   .check_n(doc_texts, "doc_texts", null_ok = FALSE)
   a <- list(sps = snippets_per_side, spc = snippets_per_cluster, doc_texts = doc_texts)
+  .cluster_memo$tab <- utils::hashtab()
+  on.exit(.cluster_memo$tab <- NULL, add = TRUE)
 
   built <- if (kind == "contrast") {
     .page_contrast(result, a)
@@ -129,9 +131,12 @@ page_json <- function(data) {
   list(columns = I(names(df)), rows = df)
 }
 
-# pls_info's order and signs cells stay arrays when they hold one value.
+# pls_info's order and signs cells stay arrays when they hold one value, and
+# NULL for fit_pls and fit_regression, which have neither.
 .page_pls_info <- function(df) {
-  for (col in intersect(c("order", "signs"), names(df))) df[[col]] <- I(lapply(df[[col]], function(v) I(unclass(v))))
+  for (col in intersect(c("order", "signs"), names(df))) {
+    df[[col]] <- I(lapply(df[[col]], function(v) if (!is.null(v)) I(unclass(v))))
+  }
   .page_table(df)
 }
 

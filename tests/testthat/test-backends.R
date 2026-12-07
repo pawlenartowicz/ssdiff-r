@@ -35,4 +35,5 @@ test_that("the minimum versions come from DESCRIPTION's Suggests", {
     expect_match(suggests, sprintf("%s (>= %s)", pkg, .min_version(pkg)), fixed = TRUE)
   }
   expect_null(.min_version("stats"))
+  expect_null(.min_version("plski."))  # the name is literal text, not a regex
 })

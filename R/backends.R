@@ -25,7 +25,7 @@ need_pkg <- function(pkg, what, why = NULL) {
 .min_version <- function(pkg) {
   suggests <- suppressWarnings(utils::packageDescription("ssdiff", fields = "Suggests"))
   if (!is.character(suggests) || is.na(suggests)) return(NULL)
-  m <- regmatches(suggests, regexec(sprintf("(^|,)\\s*%s\\s*\\(>=\\s*([^)[:space:]]+)\\s*\\)", pkg), suggests))[[1L]]
+  m <- regmatches(suggests, regexec(sprintf("(^|,)\\s*\\Q%s\\E\\s*\\(>=\\s*([^)[:space:]]+)\\s*\\)", pkg), suggests, perl = TRUE))[[1L]]
   if (length(m)) m[3L] else NULL
 }
 

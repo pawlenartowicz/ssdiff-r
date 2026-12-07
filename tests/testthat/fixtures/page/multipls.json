@@ -6,7 +6,7 @@
  "software": {
   "package": "ssdiff",
   "language": "python",
-  "version": "4.0.1"
+  "version": "4.1.1"
  },
  "texts": [
   {
@@ -116,7 +116,7 @@
     [
      "split_exact",
      0.05,
-     0.3247500954492085,
+     0.34902858008247084,
      5,
      19,
      0

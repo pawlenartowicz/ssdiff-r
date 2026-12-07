@@ -102,7 +102,7 @@ test_that("the result's fields, tables and units", with_empty_cache({
   expect_equal(res$test$omnibus_T, mean(res$pairs$T))
   expect_equal(res$fit_args, list(median_split = FALSE, n_perm = 50, correction = "fdr_bh", random_state = 3))
   expect_named(res$texts[[1]], c("name", "docs", "pre_docs", "tokenizer", "pack", "lexicon", "window", "sif_a",
-                                 "use_full_doc", "x", "keep", "n_no_vector"))
+                                 "use_full_doc", "sif_counts", "x", "keep", "n_no_vector"))
   expect_null(res$texts[[1]]$name)
   expect_equal(res$texts[[1]]$n_no_vector, 0L)
 

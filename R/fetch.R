@@ -3,26 +3,26 @@
 # Tag -> pack file on the host, and the message shown when the tag is loaded.
 .WORDPACK_TAGS <- list(
   default = list(
-    file = "en-glove2024-dolma-1.wordpack",
+    file = "en-glove2024-dolma-2.wordpack",
     message = paste0(
-      "No embedding named: loading the default English wordpack, en-glove2024-dolma-1 ",
+      "No embedding named: loading the default English wordpack, en-glove2024-dolma-2 ",
       "(web pages, Reddit, books). For formal text such as news, essays and reports, ",
       "use load_wordpack(\"en-wiki\").")
   ),
   en = list(
-    file = "en-glove2024-dolma-1.wordpack",
+    file = "en-glove2024-dolma-2.wordpack",
     message = paste0(
-      "wordpack en: en-glove2024-dolma-1 (web pages, Reddit, books). ",
+      "wordpack en: en-glove2024-dolma-2 (web pages, Reddit, books). ",
       "For formal text such as news, essays and reports, use load_wordpack(\"en-wiki\").")
   ),
   `en-dolma` = list(
-    file = "en-glove2024-dolma-1.wordpack",
-    message = "wordpack en-dolma: en-glove2024-dolma-1 (web pages, Reddit, books)."
+    file = "en-glove2024-dolma-2.wordpack",
+    message = "wordpack en-dolma: en-glove2024-dolma-2 (web pages, Reddit, books)."
   ),
   `en-wiki` = list(
-    file = "en-glove2024-wikigiga-1.wordpack",
+    file = "en-glove2024-wikigiga-2.wordpack",
     message = paste0(
-      "wordpack en-wiki: en-glove2024-wikigiga-1 (Wikipedia 2024 and newswire 1994-2010). ",
+      "wordpack en-wiki: en-glove2024-wikigiga-2 (Wikipedia 2024 and newswire 1994-2010). ",
       "For informal or recent text, use load_wordpack(\"en\").")
   )
 )

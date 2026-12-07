@@ -82,12 +82,20 @@
 #' @param fixed_k A fixed number of components, or `NULL` for the sweep.
 #' @param k_min,k_max,k_step The K values the sweep tries.
 #' @param ssd_gradients The number of gradients, from 1 to K. With `N > 1`
-#'   (one text, one plain `ssd()` term), the K components are split into `N`
-#'   consecutive blocks; each block's part of `beta` is one gradient, and the
-#'   `N` gradients are varimax-rotated towards the pack's most frequent words
-#'   as in [fit_pls()]. They are the units `"dim-1"`, ..., with `beta`,
-#'   `gradient` and `stats` (`cov_share`, `score_corr`), and `pls_info` holds
-#'   the rotation's diagnostics. The standard fit does not change. Needs plskit.
+#'   (one text, one plain `ssd()` term), the K components are cut into `N`
+#'   consecutive blocks with about equal shares of the squared coefficients,
+#'   and, with `gradients = "profiles"`, the `N` parts of `beta` are rotated
+#'   on the document scores as in [fit_pls()], ordered by size in standardized
+#'   space, largest first, and `pls_info` holds the rotation's diagnostics.
+#'   They are the units `"dim-1"`, ..., with `beta`, `gradient` and `stats`
+#'   (`cov_share`, `score_corr`); they sum to `beta`, in its units. The
+#'   standard fit does not change. Needs plskit.
+#' @param gradients How the `N` parts are made, with `ssd_gradients > 1`:
+#'   `"profiles"` ([plskit::profiles()]) rotates them by varimax on the
+#'   document scores and orders them by size, largest first; `"factors"`
+#'   ([plskit::factors()]) keeps the plain split into consecutive blocks
+#'   along the K components, unrotated, in block order, with
+#'   `fit_info$rotate` and `pls_info$rotate` `NA`. Both sum to `beta`.
 #' @param verbose `TRUE` shows the sweep's progress.
 #' @param sweep_args A named list of sweep settings: `cluster_topn` (100),
 #'   `cluster_k_min` (2), `cluster_k_max` (5), `weight_by_size` (`TRUE`),
@@ -125,8 +133,9 @@
 #'     with `beta`, `gradient` and `stats` (`cov_share`, `score_corr`); else
 #'     `NULL`;}
 #'   \item{`pls_info`}{with `ssd_gradients > 1`, the rotation's diagnostics
-#'     (`ssd_gradients`, `rotate`, `order`, `signs`, `kaiser_normalized`,
-#'     `sweeps`, `V_converged`, `random_state`); else `NULL`;}
+#'     (`ssd_gradients`, `rotate`, `kaiser_normalized`, `sweeps`,
+#'     `V_converged`, `random_state`; `order` and `signs` hold `NULL`); else
+#'     `NULL`;}
 #'   \item{`texts`}{one entry per text: its tokens, settings, the vectors and
 #'     rows used, `k`, `pca_components` and `sweep`;}
 #'   \item{`obs_names`}{the names of the rows used: the row names of `data`,
@@ -152,9 +161,10 @@
 #' @importFrom stats gaussian
 #' @export
 fit_regression <- function(s, y, data = NULL, family = gaussian(), fixed_k = NULL, k_min = 2, k_max = 120,
-                           k_step = 2, ssd_gradients = 1, verbose = FALSE, sweep_args = NULL) {
+                           k_step = 2, ssd_gradients = 1, gradients = "profiles", verbose = FALSE,
+                           sweep_args = NULL) {
   if (inherits(s, "formula")) {
-    if (!missing(y) && is.data.frame(y)) {
+    if (!missing(y) && is.data.frame(y) && missing(data)) {
       stop(sprintf("fit_regression(): pass data = df by name: fit_regression(%s, data = df).", deparse1(s)),
            call. = FALSE)
     }
@@ -168,6 +178,9 @@ fit_regression <- function(s, y, data = NULL, family = gaussian(), fixed_k = NUL
   if (!is.numeric(ssd_gradients) || length(ssd_gradients) != 1L || is.na(ssd_gradients) ||
       ssd_gradients < 1 || ssd_gradients != round(ssd_gradients)) {
     stop(sprintf("ssd_gradients must be a whole number >= 1; got %s", deparse1(ssd_gradients)), call. = FALSE)
+  }
+  if (!is.character(gradients) || length(gradients) != 1L || !gradients %in% c("profiles", "factors")) {
+    stop(sprintf("gradients must be 'profiles' or 'factors'; got %s", deparse1(gradients)), call. = FALSE)
   }
   .check_flag(verbose, "verbose")
   family <- .regression_family(family)
@@ -244,7 +257,7 @@ fit_regression <- function(s, y, data = NULL, family = gaussian(), fixed_k = NUL
   }
   fit_args <- list(formula = if (is.null(out$formula)) NULL else deparse1(out$formula),
                    family = family$family, link = family$link, fixed_k = fixed_k, k_min = k_min, k_max = k_max,
-                   k_step = k_step, ssd_gradients = ssd_gradients, sweep_args = sweep_args)
+                   k_step = k_step, ssd_gradients = ssd_gradients, gradients = gradients, sweep_args = sweep_args)
   .fit_regression(out, full, data, texts, text_names, family, fixed_k, k_min, k_max, k_step, verbose,
                   sweep_args, fit_args)
 }
@@ -341,19 +354,21 @@ fit_regression <- function(s, y, data = NULL, family = gaussian(), fixed_k = NUL
     name <- text_names[i]
     x <- .x_rows(t, keep)
     st <- .standardize(x)
+    # One PCA basis per text: the sweep slices it per K and the final fit reuses it.
+    pc <- .pca_basis(st$x)
     sweep <- NULL
     if (is.null(fixed_k)) {
-      sweep <- .pca_sweep(st$x, st$scale, x, ys, .embeddings_from_ref(t$pack), seq(k_min, k_max, k_step),
+      sweep <- .pca_sweep(st$x, pc, st$scale, x, ys, .embeddings_from_ref(t$pack), seq(k_min, k_max, k_step),
                           sweep_args, verbose)
       k <- sweep$best_k
     } else {
       k <- as.integer(fixed_k)
     }
     k <- min(k, nrow(st$x), ncol(st$x))
-    pca <- .pca_fit_transform(st$x, k)
+    v <- pc$v[, seq_len(k), drop = FALSE]
     prefix <- if (several) paste0(".ssd_", name, "_pca_") else ".ssd_pca_"
-    list(name = name, s = t, x = x, x_mean = st$mean, x_scale = st$scale, sweep = sweep, z = pca$z,
-         components = pca$components, pcs = paste0(prefix, seq_len(k)), ph = .placeholder(name),
+    list(name = name, s = t, x = x, x_mean = st$mean, x_scale = st$scale, sweep = sweep, z = st$x %*% v,
+         components = t(v), pcs = paste0(prefix, seq_len(k)), ph = .placeholder(name),
          shown = if (is.na(name)) "ssd()" else sprintf("ssd(%s)", name), n_no_vector = sum(valid & !t$keep))
   })
 
@@ -435,14 +450,17 @@ fit_regression <- function(s, y, data = NULL, family = gaussian(), fixed_k = NUL
       k_step = if (is.null(p$sweep)) NA_integer_ else as.integer(k_step),
       best_k = if (is.null(p$sweep)) NA_integer_ else as.integer(p$sweep$best_k),
       pca_k_source = if (is.null(p$sweep)) "fixed" else "sweep", formula = formula_str,
-      family = family$family, ssd_gradients = n_grad, rotate = if (n_grad > 1L) "words" else NA_character_,
+      family = family$family, ssd_gradients = n_grad,
+      rotate = if (n_grad > 1L && fit_args$gradients == "profiles") "docs" else NA_character_,
       outcome = out$outcome_name,
       stringsAsFactors = FALSE)
     for (key in names(p$groups)) {
-      if (anyNA(coefs[p$groups[[key]]$pos])) {
-        stop(sprintf(paste0("fit_regression(): the coefficients of '%s' cannot all be estimated (aliased), ",
-                            "e.g. a factor level with fewer documents than components. ",
-                            "Merge or drop that level, or set a smaller fixed_k."), key), call. = FALSE)
+      term_coefs <- coefs[p$groups[[key]]$pos]
+      if (!all(is.finite(term_coefs))) {
+        stop(sprintf(paste0("fit_regression(): the coefficients of '%s' cannot all be estimated (aliased): ",
+                            "component %d has no estimate, e.g. a factor level with fewer documents than components. ",
+                            "Merge or drop that level, or set a smaller fixed_k."),
+                     key, which(!is.finite(term_coefs))[1L]), call. = FALSE)
       }
       w <- unname(coefs[p$groups[[key]]$pos]) / y_scale
       beta <- drop(t(p$components) %*% w) / p$x_scale
@@ -467,7 +485,7 @@ fit_regression <- function(s, y, data = NULL, family = gaussian(), fixed_k = NUL
     c(.result_text(p$s, keep, p$x, p$n_no_vector, if (is.na(p$name)) NULL else p$name),
       list(k = length(p$pcs), pca_components = p$components, sweep = p$sweep$table))
   })
-  grad <- if (n_grad > 1L) .regression_gradients(parts[[1L]], first$pca_weights, ys, n_grad)
+  grad <- if (n_grad > 1L) .regression_gradients(parts[[1L]], first$pca_weights, ys, n_grad, fit_args$gradients)
   structure(list(
     stats = stats,
     fit_info = first$fit_info,
@@ -825,16 +843,19 @@ fit_regression <- function(s, y, data = NULL, family = gaussian(), fixed_k = NUL
                     "total_size", "beta_delta_1_minus_cos", "interp_hat", "interp_resid", "interp_resid_z",
                     "interp_auck", "stab_good_raw", "stab_z_raw", "stab_auck_raw", "joint_score")
 
-# The sweep over the K values `ks` on standardized vectors `xs` (column scales
-# `x_scale`), raw vectors `x` and standardized outcome `ys`. Returns `best_k`
-# and `table` (one row per K, .SWEEP_COLUMNS).
-.pca_sweep <- function(xs, x_scale, x, ys, emb, ks, sweep_args = NULL, verbose = FALSE) {
+# The sweep over the K values `ks` on standardized vectors `xs` (its PCA basis
+# `pc`, from .pca_basis(); column scales `x_scale`), raw vectors `x` and
+# standardized outcome `ys`. Returns `best_k` and `table` (one row per K,
+# .SWEEP_COLUMNS).
+.pca_sweep <- function(xs, pc, x_scale, x, ys, emb, ks, sweep_args = NULL, verbose = FALSE) {
   a <- utils::modifyList(.SWEEP_DEFAULTS, as.list(sweep_args))
   n <- nrow(xs)
   D <- ncol(xs)
-  sv <- svd(xs, nu = 0L)
-  ev <- sv$d^2 / (n - 1)
+  ev <- pc$d2 / (n - 1)
   total <- sum(ev)
+  # The PC scores z = xs V_K have z'z = V_K' (V diag(d^2) V') V_K = diag(d_1^2, ..., d_K^2),
+  # so the OLS weights z'ys / d^2 need only xs'ys, computed once for all K.
+  xty <- crossprod(xs, ys)
 
   # Per K: OLS on the first K components, beta oriented to correlate
   # positively with y, and its change from the previous K.
@@ -845,9 +866,9 @@ fit_regression <- function(s, y, data = NULL, family = gaussian(), fixed_k = NUL
     rec <- tryCatch({
       max_k <- min(K, n - 1L, D)
       if (max_k < 1L) stop(sprintf("K = %d is too large for the data (n = %d, D = %d)", K, n, D))
-      comp <- sv$v[, seq_len(max_k), drop = FALSE]
-      z <- xs %*% comp
-      w <- solve(crossprod(z), crossprod(z, ys))
+      if (pc$d2[max_k] <= 1e-10 * pc$d2[1L]) stop(sprintf("K = %d exceeds the rank of the document vectors", K))
+      comp <- pc$v[, seq_len(max_k), drop = FALSE]
+      w <- crossprod(comp, xty) / pc$d2[seq_len(max_k)]
       beta <- drop(comp %*% w) / x_scale
       yhat <- drop(x %*% beta)
       corr <- if (.sd_pop(ys) * .sd_pop(yhat) > 0) stats::cor(ys, yhat) else 0
@@ -907,7 +928,7 @@ fit_regression <- function(s, y, data = NULL, family = gaussian(), fixed_k = NUL
   tab$joint_score <- if (interp_any && stab_any) 0.5 * (tab$interp_auck + tab$stab_auck_raw)
                      else if (interp_any) tab$interp_auck else NA_real_
 
-  finite <- is.finite(tab$joint_score)
+  finite <- is.finite(tab$joint_score) & is.finite(tab$var_explained)
   if (any(finite)) {
     best <- max(tab$joint_score[finite])
     best_k <- min(tab$k[finite][abs(tab$joint_score[finite] - best) <= 1e-12])

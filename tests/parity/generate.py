@@ -111,9 +111,16 @@ def case_list(sweep: dict) -> list:
         ("pls_default", "text", "y", "fit_pls", [], {}),
         ("pls_k2", "text", "y", "fit_pls", [], {"k": 2}),
         ("pls_gradients3", "text", "y", "fit_pls", [], {"ssd_gradients": 3}),
+        ("pls_factors3", "text", "y", "fit_pls", [], {"ssd_gradients": 3, "gradients": "factors"}),
+        ("pls_components3", "text", "y", "fit_pls", [], {"k": 3, "ssd_gradients": 3, "gradients": "components"}),
+        ("pls_components_raw3", "text", "y", "fit_pls", [], {"k": 3, "ssd_gradients": 3, "gradients": "components_raw"}),
         ("pls_formula", "text", "y", "fit_pls", ["~ cov"], {}),
         ("multipls_default", "text", ["y", "y2"], "fit_multipls", [], {}),
         ("multipls_rotate_outcomes", "text", ["y", "y2"], "fit_multipls", [], {"rotate": "outcomes"}),
+        # Varimax: on word targets, and on outcome targets with a group (q = 3 outcomes, k = 2).
+        ("multipls_rotate_words", "text", ["y", "y2"], "fit_multipls", [], {"rotate": "words"}),
+        ("multipls_outcome_groups", "text", ["y", "y2", "cov"], "fit_multipls", [],
+         {"rotate": "outcomes", "outcome_groups": {"planted": ["y", "y2"]}}),
         ("regression_default", "text", "y", "fit_regression", [], sweep),
         ("regression_fixed_k10", "text", "y", "fit_regression", [], {"fixed_k": 10}),
         ("regression_formula", "text", "y", "fit_regression", ["~ cov"], sweep),
@@ -124,13 +131,15 @@ def case_list(sweep: dict) -> list:
         # Fixed K: at a large swept K the three text terms leave few residual df.
         ("regression_interaction", "text", "y", "fit_regression", ["~ group*ssd(text)"], {"fixed_k": 10}),
         ("regression_gradients3", "text", "y", "fit_regression", [], {"ssd_gradients": 3, **sweep}),
+        ("regression_factors3", "text", "y", "fit_regression", [], {"ssd_gradients": 3, "gradients": "factors", **sweep}),
         # Token lists used as given: upper-case forms and stopwords stay in.
         ("tokens_raw_regression_fixed_k10", "tokens_raw", "y", "fit_regression", [], {"fixed_k": 10}),
     ]
 
 
-# The cases of ``case_list`` on the test pack: one per fit kind.
-GOLDEN = ("pls_default", "multipls_default", "regression_default", "groups_default")
+# The cases of ``case_list`` on the test pack: one per fit kind, and fit_multipls's varimax.
+GOLDEN = ("pls_default", "multipls_default", "regression_default", "groups_default",
+          "multipls_rotate_words", "multipls_outcome_groups", "pls_formula")
 # ssdiff.fit_regression with two texts: name in the formula -> text configuration.
 # The diary has documents without a vector, so the two texts keep different rows.
 TWO_TEXTS = {"essay": "text", "diary": "tokens_gaps"}

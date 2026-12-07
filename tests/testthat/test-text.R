@@ -14,13 +14,35 @@ test_that("tokens of strings are the reader's keys minus the pack's stopwords", 
   expect_identical(got$tokenizer, "wordpack:test-1")
 }))
 
-test_that("a chunk or key longer than an R name (10,000 bytes) is tokenized and looked up uncached", with_empty_cache({
+test_that("a chunk or key of over 10,000 bytes is tokenized and looked up", with_empty_cache({
   pack <- load_wordpack(test_pack())$pack
   tok <- wordpack_tokenize(pack, paste("hello", strrep("ab", 6000)))$tokens
   expect_identical(nchar(tok$key), c(5L, 12000L))   # as Python's reader
   expect_identical(wordpack_lookup(pack, strrep("a", 20000)), -1L)
   expect_error(wordpack_lookup(pack, NA), "keys has missing values.", fixed = TRUE)
 }))
+
+test_that("keys past the top ones are found in byte order under any collation", {
+  local_mocked_bindings(.wp_top_keys = 0L)  # every key goes through the binary search
+  pack <- wordpack_open(test_pack())
+  keys <- vapply(seq_len(pack$vocab$n) - 1L, function(r) .wp_key(pack$vocab, r), "")
+  old <- Sys.getlocale("LC_COLLATE")
+  on.exit(Sys.setlocale("LC_COLLATE", old), add = TRUE)
+  if (!nzchar(suppressWarnings(Sys.setlocale("LC_COLLATE", "en_US.UTF-8")))) skip("no en_US.UTF-8 locale")
+  expect_identical(wordpack_lookup(pack, keys), seq_along(keys) - 1L)
+  expect_identical(Sys.getlocale("LC_COLLATE"), "en_US.UTF-8")
+})
+
+test_that("a case-sensitive pack tries the form as written, then lower case, then title case", {
+  # test-cased.wordpack: wordpack-compiler's tests/fixture.py with case_sensitive = True.
+  pack <- wordpack_selftest(wordpack_open(test_path("fixtures", "wordpack", "test-cased.wordpack")))
+  expect_true(pack$meta$case_sensitive)
+  tok <- wordpack_tokenize(pack, "Polska and polska. POLISH Polish polish! The Dog czyta\u0142y CZYTA\u0141Y")$tokens
+  # The keys and rows of Python's reader on this pack and text.
+  expect_identical(tok$key, c("Polska", "and", "Polska", "polish", "Polish", "polish", "the", "dog",
+                              "czyta\u0142y", "czyta\u0142y"))
+  expect_identical(tok$row, c(48L, 29L, 48L, 50L, 49L, 50L, 0L, 15L, 51L, 51L))
+})
 
 test_that("a text keeps Python's PreprocessedDoc fields with 1-based positions", with_empty_cache({
   emb <- load_wordpack(test_pack())

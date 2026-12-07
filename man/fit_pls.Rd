@@ -11,8 +11,8 @@ fit_pls(
   k = "auto",
   k_max = 5,
   ssd_gradients = 1,
-  rotate = "words",
-  n_splits = 50,
+  gradients = "profiles",
+  n_splits = NULL,
   random_state = 2137,
   test = TRUE,
   verbose = FALSE
@@ -35,10 +35,21 @@ the vector dimension.}
 
 \item{ssd_gradients}{The number of gradients, from 1 to \code{min(n - 1, D)}.}
 
-\item{rotate}{\code{"words"} or \code{NULL}: the rotation of the gradients when
-\code{ssd_gradients > 1}.}
+\item{gradients}{How the \code{N} parts are made, with \code{ssd_gradients > 1}:
+\code{"profiles"} (\code{\link[plskit:profiles]{plskit::profiles()}}) rotates them by varimax on the
+document scores and orders them by size, largest first; \code{"factors"}
+(\code{\link[plskit:factors]{plskit::factors()}}) keeps the plain split into consecutive blocks
+along the document principal components, unrotated, in block order, with
+\code{fit_info$rotate} and \code{pls_info$rotate} \code{NA}. \code{"components"} and
+\code{"components_raw"} split \code{beta} along the fit's \code{k} PLS weights instead,
+so \code{ssd_gradients} must equal \code{k}: part i is \code{beta} projected on weight
+i. \code{"components"} first rotates the weights by varimax against the
+vocabulary (\code{rotate} \code{"words"}) and orders the parts by size;
+\code{"components_raw"} keeps the unrotated weights, in PLS order. All four
+sum to \code{beta}.}
 
-\item{n_splits}{Random splits of the split-half tests.}
+\item{n_splits}{Random splits of the split-half tests; \code{NULL} uses
+plskit's default. \code{fit_info$n_splits} is the count the test used.}
 
 \item{random_state}{Seed of plskit's random splits, a whole number from 0
 to 2^53 - 1.}
@@ -69,10 +80,10 @@ weights W;}
 \item{\code{find_k}}{plskit's k-selection result for \code{k = "auto"}, else
 \code{NULL};}
 \item{\code{pls_info}, \code{units}}{with \code{ssd_gradients > 1}: the rotation's
-diagnostics (\code{ssd_gradients}, \code{rotate}, \code{order}, \code{signs},
-\code{kaiser_normalized}, \code{sweeps}, \code{V_converged}, \code{random_state}), and one
-unit per gradient, keyed \code{"dim-1"}, ..., each with \code{beta}, \code{gradient}
-and \code{stats} (\code{cov_share}, \code{score_corr}); else \code{NULL};}
+diagnostics (\code{ssd_gradients}, \code{rotate}, \code{kaiser_normalized}, \code{sweeps},
+\code{V_converged}, \code{random_state}; \code{order} and \code{signs} hold \code{NULL}), and
+one unit per gradient, keyed \code{"dim-1"}, ..., each with \code{beta},
+\code{gradient} and \code{stats} (\code{cov_share}, \code{score_corr}); else \code{NULL};}
 \item{\code{texts}}{the text the fit used, with its tokens, settings, pack,
 and the vectors (\code{x}) and rows (\code{keep}) of the documents used;}
 \item{\code{fit_args}}{the formula (as a string) and the other arguments.}
@@ -82,8 +93,7 @@ and the vectors (\code{x}) and rows (\code{keep}) of the documents used;}
 Fits a partial least squares regression (PLS1) of a numeric outcome on the
 text's document vectors, both standardized, and turns its coefficients
 into a semantic gradient (\code{beta}): the direction in embedding space along
-which the outcome grows. \code{beta} is oriented so that a higher alignment
-means a higher outcome.
+which the outcome grows. A higher alignment means a higher outcome.
 }
 \details{
 With \code{k = "auto"}, plskit's \code{pls1_find_k_optimal()} (selector \code{"r2_se"},
@@ -96,24 +106,32 @@ vectors alone; \code{test$name} says which ran.
 }
 \section{Covariates}{
 
-With a formula such as \code{score ~ age + gender}, the outcome and every
-column of the document vectors are first regressed on the formula's fixed
-effects by least squares, and PLS runs on the residuals. \code{r2} is then the
-residualized outcome's, and the residuals the fit reports have the
-covariates taken out. The covariates' own coefficients are not reported:
+With a formula such as \code{score ~ age + gender}, the formula's fixed effects
+go to plskit as \code{covariates}: plskit standardizes the outcome and the
+document vectors, takes the covariates out of both, and runs PLS on what is
+left. The tests permute under the covariates (Freedman-Lane), so they hold
+their size when the covariates use many degrees of freedom; the test and the
+diagnostic chain that picks \code{k} are \code{split_exact}. \code{beta} is in SD units of
+the outcome itself. \code{r2} is that of the outcome with the covariates taken
+out, and the residuals the fit reports have the covariates taken out. The
+covariates' own coefficients are not reported:
 use \code{\link[=fit_regression]{fit_regression()}} for them, and for random effects, which \code{fit_pls()}
 does not take.
 }
 
 \section{Several gradients}{
 
-With \code{ssd_gradients = N > 1}, the result also holds \code{N} gradients,
-\code{units[["dim-1"]]} ... \code{units[["dim-N"]]}, from the weight vectors of an
-N-component PLS fit on the same data. With \code{rotate = "words"} they are
-varimax-rotated towards the projection of the 50,000 most frequent words
-of the pack, ordered by the correlation of their scores with the outcome,
-and signed so that it is positive. \code{rotate = NULL} keeps them in PLS
-order. The standard fit does not change.
+With \code{ssd_gradients = N > 1}, the result also holds \code{N} parts of
+this fit's \code{beta}, \code{units[["dim-1"]]} ... \code{units[["dim-N"]]}, which sum to
+it. \code{plskit::profiles()} cuts \code{beta} along the document principal
+components into \code{N} blocks with about equal shares of the squared
+coefficients, and, with \code{gradients = "profiles"}, rotates the parts by
+varimax on the document scores and orders them by size in standardized
+space, largest first. Each keeps
+the sign the model gives it, so its \code{score_corr} can be negative. \code{N} does
+not depend on \code{k}, except with \code{gradients = "components"} or
+\code{"components_raw"}, which split \code{beta} along the fit's \code{k} PLS weights.
+The standard fit does not change.
 }
 
 \examples{

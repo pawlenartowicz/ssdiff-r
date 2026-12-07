@@ -360,7 +360,7 @@ predict.ssd_pca_ols <- function(object, newdata, ...) .predict_texts(object, new
   emb <- .embeddings_from_ref(t$pack)
   tok <- .tokenize_texts(newdata, emb)
   v <- .doc_vectors(tok$docs, emb, t$lexicon, t$window, t$sif_a, t$use_full_doc,
-                    if (!is.null(t$sif_a)) .sif_counts(t$docs))
+                    if (!is.null(t$sif_a)) t$sif_counts %||% .sif_counts(t$docs))
   y_st <- .standardize(object$y)
   out <- rep(NA_real_, length(tok$docs))
   if (nrow(v$x)) out[v$keep] <- y_st$mean + y_st$scale * drop(sweep(v$x, 2L, colMeans(t$x)) %*% object$beta)

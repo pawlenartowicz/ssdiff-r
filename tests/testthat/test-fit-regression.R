@@ -153,7 +153,7 @@ test_that("the result records its settings and the text's PCA", with_empty_cache
   expect_s3_class(res, c("ssd_pca_ols", "ssd_result"))
   expect_identical(res$fit_args, list(formula = "y ~ cov + ssd()", family = "gaussian", link = "identity",
                                       fixed_k = 7, k_min = 2, k_max = 120, k_step = 2, ssd_gradients = 1,
-                                      sweep_args = NULL))
+                                      gradients = "profiles", sweep_args = NULL))
   expect_identical(res$fit_info$pca_k_source, "fixed")
   expect_identical(res$fit_info$formula, "y ~ cov + ssd()")
   expect_identical(res$texts[[1]]$k, 7L)
@@ -174,6 +174,7 @@ test_that("bad arguments raise", with_empty_cache({
   expect_error(fit_regression(y ~ ssd(essay), "y", data = r$data), "s is a formula, so leave out y", fixed = TRUE)
   expect_error(fit_regression(y ~ ssd(essay), r$data),
                "fit_regression(): pass data = df by name: fit_regression(y ~ ssd(essay), data = df).", fixed = TRUE)
+  expect_error(fit_regression(y ~ ssd(essay), r$data, data = r$data), "s is a formula, so leave out y", fixed = TRUE)
   expect_error(fit_regression(r$s, "y", data = r$data, family = "nonesuch"), "is not a family function")
   expect_error(fit_regression(r$s, "group", data = r$data), "requires a numeric outcome")
   expect_error(fit_regression(r$s, y ~ age + ssd(), data = r$data), "the formula uses 'age', which data does not have")
@@ -182,7 +183,7 @@ test_that("bad arguments raise", with_empty_cache({
   expect_error(fit_regression(r$s, y ~ cov, data = d, fixed_k = 3), "missing values in 1 of the 240 kept documents")
   d <- r$data
   d$grp <- ifelse(seq_len(nrow(d)) <= 2L, "rare", "common")
-  expect_error(fit_regression(r$s, y ~ grp * ssd(), data = d, fixed_k = 3), "cannot all be estimated", fixed = TRUE)
+  expect_error(fit_regression(r$s, y ~ grp * ssd(), data = d, fixed_k = 3), "cannot all be estimated \\(aliased\\): component \\d+ has no estimate")
 }))
 
 test_that("sweep_args reach the sweep, and the sweep picks the best joint score", with_empty_cache({
@@ -193,7 +194,8 @@ test_that("sweep_args reach the sweep, and the sweep picks the best joint score"
   expect_identical(names(sw), .SWEEP_COLUMNS)
   expect_identical(sw$k, c(4L, 8L, 12L, 16L))
   expect_true(all(sw$total_size <= 60L))
-  expect_identical(res$texts[[1]]$k, sw$k[which.max(sw$joint_score)])
+  ok <- is.finite(sw$var_explained)
+  expect_identical(res$texts[[1]]$k, sw$k[ok][which.max(sw$joint_score[ok])])
   expect_identical(res$fit_info$best_k, res$texts[[1]]$k)
   expect_identical(res$fit_info$pca_k_source, "sweep")
   expect_equal(sw$interp_auck[2], mean(sw$interp_resid_z[1:3]))
@@ -334,4 +336,15 @@ test_that("a result fitted inside a function does not keep the function's variab
   for (call in calls) {
     expect_lt(size(inside(call)), size(eval(call)) + 1e5, label = deparse1(call))
   }
+}))
+
+test_that("the sweep skips a K above the rank and never chooses it", with_empty_cache({
+  d <- golden_texts()
+  emb <- load_wordpack(test_pack())
+  s <- ssd(rep(d$text[1:5], 8), emb, lexicon = d$lexicon)
+  set.seed(0)
+  res <- fit_regression(s, "y", data = data.frame(y = rnorm(40)), k_min = 2, k_max = 10, k_step = 1)
+  tab <- sweep_table(res)
+  expect_identical(tab$k[is.finite(tab$var_explained)], 2:4)
+  expect_lte(res$texts[[1]]$k, 4)
 }))
